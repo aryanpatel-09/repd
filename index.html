@@ -406,11 +406,18 @@ async function startCamera() {
   video.setAttribute('playsinline', ''); video.setAttribute('webkit-playsinline', ''); video.muted = true;
   video.srcObject = stream;
 }
-async function playVideo() {
-  try { await video.play(); return true; }
-  catch (e) { console.warn('play failed', e); hint('Tap anywhere to start the camera'); return false; }
+let lastPlayErr = null;
+function camInfo() {
+  const t = stream && stream.getVideoTracks()[0];
+  return `${lastPlayErr ? lastPlayErr.name : 'paused'} · track ${t ? t.readyState + (t.muted ? '/muted' : '') : 'none'} · v${video.readyState}`;
 }
-document.addEventListener('click', () => { if (running && video.srcObject && video.paused) video.play().catch(() => {}); });
+async function playVideo() {
+  try { await video.play(); lastPlayErr = null; return true; }
+  catch (e) { lastPlayErr = e; console.warn('play failed', e); hint('Tap anywhere to start the camera (' + camInfo() + ')'); return false; }
+}
+document.addEventListener('click', () => {
+  if (running && video.srcObject && video.paused) video.play().then(() => { lastPlayErr = null; hint('Get into plank position'); }).catch(e => { lastPlayErr = e; hint('Camera blocked (' + camInfo() + ')'); });
+});
 function stopCamera() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; }
 async function keepAwake() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) {} }
 function releaseAwake() { try { wakeLock?.release(); } catch (e) {} wakeLock = null; }
@@ -423,13 +430,15 @@ $('goBtn').onclick = async () => {
   if (!navigator.mediaDevices?.getUserMedia) { st.className = 'status err'; st.textContent = 'Camera needs a secure HTTPS link (like GitHub Pages).'; return; }
   btn.disabled = true;
   try {
-    st.textContent = 'Loading the tracking model…';
-    await loadModel();
     st.textContent = 'Starting camera…';
     await startCamera();
+    const playing = video.play().catch(e => { lastPlayErr = e; });
+    st.textContent = 'Loading the tracking model…';
+    await loadModel();
+    await playing;
     st.textContent = '';
     beginWorkout();
-    await playVideo();
+    if (video.paused) await playVideo();
   } catch (e) {
     console.error(e);
     st.className = 'status err';
