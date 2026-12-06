@@ -391,14 +391,21 @@ async function loadModel() {
   lib = lib || await import(`${CDN}/vision_bundle.mjs`);
   const vision = await lib.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
   const opts = d => ({ baseOptions: { modelAssetPath: MODEL, delegate: d }, runningMode: 'VIDEO', minDetectionConfidence: 0.5 });
+  const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (iOS) { detector = await lib.FaceDetector.createFromOptions(vision, opts('CPU')); return; }
   try { detector = await lib.FaceDetector.createFromOptions(vision, opts('GPU')); }
   catch (e) { detector = await lib.FaceDetector.createFromOptions(vision, opts('CPU')); }
 }
 async function startCamera() {
   stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+  video.setAttribute('playsinline', ''); video.setAttribute('webkit-playsinline', ''); video.muted = true;
   video.srcObject = stream;
-  await video.play();
 }
+async function playVideo() {
+  try { await video.play(); return true; }
+  catch (e) { console.warn('play failed', e); hint('Tap the screen to start the camera'); return false; }
+}
+document.addEventListener('click', () => { if (running && video.srcObject && video.paused) video.play().catch(() => {}); });
 function stopCamera() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; }
 async function keepAwake() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) {} }
 function releaseAwake() { try { wakeLock?.release(); } catch (e) {} wakeLock = null; }
@@ -417,10 +424,13 @@ $('goBtn').onclick = async () => {
     await startCamera();
     st.textContent = '';
     beginWorkout();
+    await playVideo();
   } catch (e) {
     console.error(e);
     st.className = 'status err';
-    st.textContent = e && e.name === 'NotAllowedError' ? 'Camera access was blocked. Allow it in your browser settings.' : (location.protocol==='https:'?'Couldn\'t start. Check your internet and try again.':'This won\'t run in a file preview. Open it from your GitHub Pages link.');
+    stopCamera();
+    const why = e ? ` (${e.name || 'Error'}: ${String(e.message || e).slice(0, 80)})` : '';
+    st.textContent = e && e.name === 'NotAllowedError' ? 'Camera access was blocked. Allow it in your browser settings.' : (location.protocol==='https:'?'Couldn\'t start. Check your internet and try again.' + why:'This won\'t run in a file preview. Open it from your GitHub Pages link.');
   } finally { btn.disabled = false; }
 };
 
