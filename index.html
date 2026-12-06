@@ -296,7 +296,7 @@ body{background:radial-gradient(120% 80% at 50% 42%,#ffffff 0%,#f4f4f4 55%,#e9e9
   </div>
 </section>
 
-<video id="cam" class="camLayer" playsinline muted autoplay></video>
+<video id="camVideo" class="camLayer" playsinline muted autoplay></video>
 <div class="toast" id="toast"></div>
 
 <script type="module">
@@ -389,7 +389,7 @@ function beep(f = 880) {
 
 /* ---------- camera + model ---------- */
 let detector = null, stream = null, wakeLock = null, lib = null;
-const video = $('cam');
+const video = $("camVideo");
 
 async function loadModel() {
   if (detector) return;
